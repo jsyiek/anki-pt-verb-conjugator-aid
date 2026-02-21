@@ -101,10 +101,23 @@ class Subject(str, enum.Enum):
 
 def is_irregular(conjugation: str, root: str, ending: str, category: Category, subtense: Subtense, subject: Subject) -> bool:
    """
-   Returns the ending for a verb 
+   returns whether a conjugation is irregular
+   
+   is_irregular("posso", "pod", "er", Category.Indicativo, Subtense.IndicativoPresente, Subject.eu)
+   >>> True
+
+   is_irregular("falas", "fal", "ar", Category.Indicativo, Subtense.IndicativoPresent, Subject.tu)
+   >>> False
    """
+   # for this primitive check, it is OK to have a fat dictionary mapping (ending, category, subtense) ==> ending
+   # e.g., 
+   # primitive_conjugations['ar'][Category.Indicativo][Subtense.IndicativoPresente]
+   # >>> 'as' 
+   
    # root = e.g., fal (for falar), pod (for poder) etc.
    # ending = ar, er, or ir
+
+   # look up expected co
 
    # separate logic for ar, ir, er verbs
    # include handling for unexpected (e.g., or for por) so we retain a sane answer (e.g., everything is irregular) 
