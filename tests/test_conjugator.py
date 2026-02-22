@@ -239,13 +239,13 @@ def test_flash_card_mixed_regular_irregular_fazer():
 def test_flash_card_imperativo_entry_labels():
     card = make_flash_card("falar", Tense.IMPERATIVO)
     labels = [e.subject_label for e in card.entries]
-    assert labels == ["tu+", "tu\u2212", "você/ele/ela", "nós", "vocês/eles/elas"]
+    assert labels == ["tu", "tu", "você/ele/ela", "nós", "vocês/eles/elas"]
 
 
 def test_flash_card_imperativo_negativo_prefix_span():
-    # tu− entry for regular "falar" should be: "não " + "fal" + bold("es")
+    # negative tu entry for regular "falar": "não " + "fal" + bold("es")
     card = make_flash_card("falar", Tense.IMPERATIVO)
-    neg_tu = card.entries[1]  # tu−
+    neg_tu = card.entries[1]  # negative tu (index 1)
     assert neg_tu.is_irregular is False
     assert len(neg_tu.spans) == 3
     assert neg_tu.spans[0].text == "não "
@@ -384,3 +384,56 @@ def test_flash_card_futuro_irregular_verb_full_decoration():
         assert entry.spans[0].bold is True
         assert entry.spans[0].italic is True
         assert entry.spans[0].underline is True
+
+
+# ---------------------------------------------------------------------------
+# Conjuntivo Futuro — split at eu base form, personal endings "es"/"mos"/"em"
+# ---------------------------------------------------------------------------
+
+def test_flash_card_conjuntivo_futuro_regular_split_at_infinitive():
+    # andar: eu/ele = "andar" (no suffix), tu = andar+*es*, nós = andar+*mos*, eles = andar+*em*
+    card = make_flash_card("andar", Tense.CONJUNTIVO_FUTURO)
+    by_label = {e.subject_label: e for e in card.entries}
+
+    # eu and ele have empty personal ending — spans reconstruct to bare base
+    for label in ("eu", "você/ele/ela"):
+        entry = by_label[label]
+        assert entry.is_irregular is False
+        assert "".join(s.text for s in entry.spans) == "andar"
+
+    # tu → andar + *es*
+    tu = by_label["tu"]
+    assert tu.is_irregular is False
+    assert tu.spans[0].text == "andar"
+    assert tu.spans[0].bold is False
+    assert tu.spans[1].text == "es"
+    assert tu.spans[1].bold is True
+
+    # nós → andar + *mos*
+    nos = by_label["nós"]
+    assert nos.spans[0].text == "andar"
+    assert nos.spans[1].text == "mos"
+    assert nos.spans[1].bold is True
+
+    # eles → andar + *em*
+    eles = by_label["vocês/eles/elas"]
+    assert eles.spans[0].text == "andar"
+    assert eles.spans[1].text == "em"
+    assert eles.spans[1].bold is True
+
+
+def test_flash_card_conjuntivo_futuro_irregular_base():
+    # estar: base is "estiver", personal endings still "es"/"mos"/"em"
+    card = make_flash_card("estar", Tense.CONJUNTIVO_FUTURO)
+    by_label = {e.subject_label: e for e in card.entries}
+
+    tu = by_label["tu"]
+    assert tu.is_irregular is False
+    assert tu.spans[0].text == "estiver"
+    assert tu.spans[1].text == "es"
+    assert tu.spans[1].bold is True
+
+    nos = by_label["nós"]
+    assert nos.spans[0].text == "estiver"
+    assert nos.spans[1].text == "mos"
+    assert nos.spans[1].bold is True

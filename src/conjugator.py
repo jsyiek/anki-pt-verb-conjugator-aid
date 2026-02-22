@@ -471,15 +471,15 @@ def conjugate_verb(verb: str, tense: Tense) -> ConjugationResult:
             irr = is_irregular(aff_tu, root, verb_ending, SubTense.ImperativoAfirmativo, Subject.tu)
         else:
             irr = True
-        entries.append(ConjugationEntry("tu+", aff_tu or "", irr))
+        entries.append(ConjugationEntry("tu", aff_tu or "", irr))
 
-        # tu− from Negativo '2s'
+        # tu (negative) from Negativo '2s' — "não " prefix distinguishes it visually
         neg_tu = neg.get("2s")
         if neg_tu is not None:
             irr = is_irregular(neg_tu, root, verb_ending, SubTense.ImperativoNegativo, Subject.tu)
         else:
             irr = True
-        entries.append(ConjugationEntry("tu\u2212", neg_tu or "", irr))
+        entries.append(ConjugationEntry("tu", neg_tu or "", irr))
 
         # você/ele/ela, nós, vocês/eles/elas from Afirmativo
         for imp_key, subject in [("3s", Subject.ele), ("1p", Subject.nos), ("3p", Subject.eles)]:
@@ -635,8 +635,30 @@ def make_flash_card(verb: str, tense: Tense) -> FlashCard:
     # (falar+*ei*, falar+*ia*) rather than the bare stem (fal+*arei*).
     if tense in (Tense.INDICATIVO_FUTURO, Tense.CONDICIONAL):
         split_prefix = verb
+        entries_to_use = result.entries
+    elif tense == Tense.CONJUNTIVO_FUTURO:
+        # All conjuntivo futuro forms share a common base (the eu form).
+        # Personal endings relative to that base are always:
+        #   eu/ele → ""   tu → "es"   nós → "mos"   eles → "em"
+        # This holds for both regular (andar+es) and irregular (estiver+es) verbs.
+        eu_conj = next(
+            (e.conjugation for e in result.entries if e.subject_label == "eu"), root
+        )
+        split_prefix = eu_conj
+        _personal = {
+            "eu": "", "tu": "es", "você/ele/ela": "", "nós": "mos", "vocês/eles/elas": "em",
+        }
+        entries_to_use = [
+            ConjugationEntry(
+                e.subject_label,
+                e.conjugation,
+                e.conjugation != eu_conj + _personal.get(e.subject_label, ""),
+            )
+            for e in result.entries
+        ]
     else:
         split_prefix = root
+        entries_to_use = result.entries
 
     card_entries = [
         CardEntry(
@@ -644,7 +666,7 @@ def make_flash_card(verb: str, tense: Tense) -> FlashCard:
             spans=_spans_for_entry(entry, split_prefix),
             is_irregular=entry.is_irregular,
         )
-        for entry in result.entries
+        for entry in entries_to_use
     ]
 
     title = verb.capitalize()

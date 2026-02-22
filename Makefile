@@ -7,21 +7,30 @@ ANKIADDON := $(BUILD_DIR)/$(ADDON_NAME).ankiaddon
 # Anki addons directory (override with: make install ANKI_ADDONS_DIR=...)
 ANKI_ADDONS_DIR ?= $(HOME)/.local/share/Anki2/addons21
 
-.PHONY: all vendor clean package install devlink
+.PHONY: all windows linux vendor clean package install devlink
 
-all: package
+all: windows
+
+# ── Platform targets ──────────────────────────────────────────────────────────
+# Target-specific VENDOR_FLAGS propagate to the vendor prerequisite.
+
+windows: VENDOR_FLAGS = \
+	--platform win_amd64 \
+	--python-version 3.9 \
+	--implementation cp \
+	--abi cp39 \
+	--only-binary :all:
+windows: package
+
+linux: VENDOR_FLAGS =
+linux: package
+
+# ── Core targets ──────────────────────────────────────────────────────────────
 
 vendor:
 	chmod -R +w $(VENDOR_DIR) 2>/dev/null || true
 	rm -rf $(VENDOR_DIR)
-	pip install \
-		--target $(VENDOR_DIR) \
-		--platform win_amd64 \
-		--python-version 3.9 \
-		--implementation cp \
-		--abi cp39 \
-		--only-binary :all: \
-		-r requirements.txt
+	pip install --target $(VENDOR_DIR) $(VENDOR_FLAGS) -r requirements.txt
 	find $(VENDOR_DIR) -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 	find $(VENDOR_DIR) -type d -name "*.dist-info" -exec rm -rf {} + 2>/dev/null || true
 
