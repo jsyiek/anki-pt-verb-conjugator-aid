@@ -7,8 +7,14 @@ Auto-generates flashcards with Portuguese verb conjugations.
 import os
 import sys
 
+# Add the add-on's own directory so sibling modules (conjugator, renderer)
+# are importable as plain names regardless of how Anki loads the package.
+_addon_dir = os.path.dirname(os.path.abspath(__file__))
+if _addon_dir not in sys.path:
+    sys.path.insert(0, _addon_dir)
+
 # Add bundled dependencies to path
-_vendor_dir = os.path.join(os.path.dirname(__file__), "vendor")
+_vendor_dir = os.path.join(_addon_dir, "vendor")
 if os.path.isdir(_vendor_dir):
     sys.path.insert(0, _vendor_dir)
 
@@ -20,19 +26,18 @@ try:
     from aqt.editor import Editor
     from aqt.qt import (
         QComboBox,
-        QDialog,
         QHBoxLayout,
         QLabel,
         QLineEdit,
         QMessageBox,
         QPushButton,
-        QSizePolicy,
-        QVBoxLayout,
-        Qt,
+        QWidget,
     )
 
     from conjugator import Tense, make_flash_card
     from renderer import render_back_html
+
+    print("[pt_conjugator] loaded ok")
 
     # Ordered list of tenses shown in the dropdown, matching the design doc.
     _TENSE_ORDER = [
@@ -51,96 +56,151 @@ try:
         Tense.PARTICIPIO,
     ]
 
-    class ConjugatorDialog(QDialog):
-        """Small dialog for entering a verb + tense and auto-filling the card."""
+    # ---------------------------------------------------------------------------
+    # Helper: build the conjugator row widget and wire up the click handler
+    # ---------------------------------------------------------------------------
+    def _make_conjugator_row(get_editor, parent: QWidget) -> QWidget:
+        """Return a QWidget containing verb input, tense combo, and button.
 
-        def __init__(self, editor: Editor, parent=None):
-            super().__init__(parent)
-            self._editor = editor
-            self.setWindowTitle("Add Portuguese Conjugation")
-            self._build_ui()
+        ``get_editor`` is a zero-argument callable that returns the current
+        Editor instance at click time.
+        """
+        row = QWidget(parent)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(6)
 
-        def _build_ui(self) -> None:
-            root = QVBoxLayout(self)
-            root.setSpacing(8)
-            root.setContentsMargins(12, 12, 12, 12)
+        layout.addWidget(QLabel("PT Conj:"))
 
-            # --- Verb row ---
-            verb_row = QHBoxLayout()
-            verb_label = QLabel("Verb:")
-            verb_label.setFixedWidth(44)
-            self._verb_edit = QLineEdit()
-            self._verb_edit.setPlaceholderText("e.g. falar")
-            verb_row.addWidget(verb_label)
-            verb_row.addWidget(self._verb_edit)
-            root.addLayout(verb_row)
+        verb_edit = QLineEdit()
+        verb_edit.setPlaceholderText("Verb (e.g. falar)")
+        verb_edit.setMaximumWidth(140)
+        layout.addWidget(verb_edit)
 
-            # --- Tense row ---
-            tense_row = QHBoxLayout()
-            tense_label = QLabel("Tense:")
-            tense_label.setFixedWidth(44)
-            self._tense_combo = QComboBox()
-            for tense in _TENSE_ORDER:
-                self._tense_combo.addItem(tense.value, userData=tense)
-            tense_row.addWidget(tense_label)
-            tense_row.addWidget(self._tense_combo)
-            root.addLayout(tense_row)
+        tense_combo = QComboBox()
+        for tense in _TENSE_ORDER:
+            tense_combo.addItem(tense.value, userData=tense)
+        layout.addWidget(tense_combo)
 
-            # --- Button row ---
-            btn_row = QHBoxLayout()
-            btn_row.addStretch()
-            self._add_btn = QPushButton("Add Conjugation")
-            self._add_btn.setDefault(True)
-            self._add_btn.clicked.connect(self._on_add)
-            btn_row.addWidget(self._add_btn)
-            root.addLayout(btn_row)
+        btn = QPushButton("Add Conjugation")
+        layout.addWidget(btn)
+        layout.addStretch()
 
-            self._verb_edit.setFocus()
-
-        def _on_add(self) -> None:
-            verb = self._verb_edit.text().strip().lower()
+        def _on_click() -> None:
+            verb = verb_edit.text().strip().lower()
             if not verb:
-                QMessageBox.warning(self, "No verb", "Please enter a verb.")
+                QMessageBox.warning(parent, "No verb", "Please enter a verb.")
                 return
 
-            tense: Tense = self._tense_combo.currentData()
+            tense: Tense = tense_combo.currentData()
 
             try:
                 card = make_flash_card(verb, tense)
             except Exception as exc:
                 QMessageBox.warning(
-                    self,
+                    parent,
                     "Unknown verb",
-                    f"Could not conjugate \"{verb}\".\n\nCheck the spelling and try again.\n\n({exc})",
+                    f'Could not conjugate "{verb}".\n\nCheck the spelling and try again.\n\n({exc})',
                 )
                 return
 
             back_html = render_back_html(card)
-            note = self._editor.note
+            editor = get_editor()
+            note = editor.note
 
-            if len(note.fields) >= 1:
-                note.fields[0] = card.front
             if len(note.fields) >= 2:
                 note.fields[1] = back_html
 
-            self._editor.loadNoteKeepingFocus()
-            self.accept()
+            editor.loadNoteKeepingFocus()
 
-    # --- Register editor toolbar button ---
+        btn.clicked.connect(_on_click)
+        return row
 
+    # ---------------------------------------------------------------------------
+    # Hook: add_cards_did_init
+    # Embeds the conjugator row directly in the Add Cards dialog using native Qt.
+    # This bypasses the webview toolbar entirely and is reliable on all versions.
+    # ---------------------------------------------------------------------------
+    def _on_add_cards_did_init(add_cards) -> None:
+        print("[pt_conjugator] add_cards_did_init fired")
+        try:
+            from aqt.qt import QBoxLayout
+
+            row = _make_conjugator_row(
+                get_editor=lambda: add_cards.editor,
+                parent=add_cards,
+            )
+
+            # Walk the widget/layout tree to find the first QBoxLayout
+            # (QVBoxLayout/QHBoxLayout), which supports insertWidget.
+            def _find_box_layout(widget):
+                layout = widget.layout()
+                if isinstance(layout, QBoxLayout):
+                    return layout
+                if layout is not None:
+                    for i in range(layout.count()):
+                        item = layout.itemAt(i)
+                        if item and item.widget():
+                            found = _find_box_layout(item.widget())
+                            if found is not None:
+                                return found
+                return None
+
+            # Prefer the generated form attribute (usually QVBoxLayout).
+            form = getattr(add_cards, "form", None)
+            box = None
+            for attr in ("verticalLayout", "verticalLayout_2", "mainLayout"):
+                candidate = getattr(form, attr, None)
+                if isinstance(candidate, QBoxLayout):
+                    box = candidate
+                    break
+
+            if box is None:
+                box = _find_box_layout(add_cards)
+
+            if box is not None:
+                box.insertWidget(0, row)
+                print("[pt_conjugator] row inserted successfully")
+            else:
+                # Diagnostic: log what we found so we can debug further.
+                main = add_cards.layout()
+                print(
+                    f"[pt_conjugator] ERROR: no QBoxLayout found. "
+                    f"add_cards.layout() type={type(main).__name__}"
+                )
+                if form is not None:
+                    layout_attrs = [a for a in dir(form) if "layout" in a.lower()]
+                    print(f"[pt_conjugator] form layout attrs: {layout_attrs}")
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+    gui_hooks.add_cards_did_init.append(_on_add_cards_did_init)
+
+    # ---------------------------------------------------------------------------
+    # Hook: editor_did_init_buttons (kept for older Anki versions)
+    # ---------------------------------------------------------------------------
     def _add_conjugator_button(buttons: list, editor: Editor) -> list:
-        btn = editor.addButton(
-            icon=None,
-            cmd="pt_conjugator",
-            func=lambda ed: ConjugatorDialog(ed, ed.widget).exec(),
-            tip="Add Portuguese verb conjugation (PT Conj)",
-            label="PT Conj",
-            keys=None,
-        )
-        return buttons + [btn]
+        print("[pt_conjugator] editor_did_init_buttons fired")
+        try:
+            btn = editor.addButton(
+                icon="",
+                cmd="pt_conjugator",
+                func=lambda ed: None,  # handled via _links below
+                tip="Add Portuguese verb conjugation",
+                label="PT Conj",
+            )
+            editor._links["pt_conjugator"] = (
+                lambda ed: ed.web.eval("alert('use the PT Conj row at the top of the dialog')")
+            )
+            return buttons + [btn]
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            return buttons
 
     gui_hooks.editor_did_init_buttons.append(_add_conjugator_button)
 
-except ImportError:
+except ImportError as e:
     # Running outside Anki (e.g. during tests) — skip UI registration.
-    pass
+    print(f"[pt_conjugator] skipping UI (ImportError: {e})")

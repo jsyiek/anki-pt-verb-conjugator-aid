@@ -255,6 +255,21 @@ def test_flash_card_imperativo_negativo_prefix_span():
     assert neg_tu.spans[2].bold is True
 
 
+def test_flash_card_imperativo_negativo_irregular_nao_not_bold():
+    # For an irregular verb, "não " must still be a plain span —
+    # only the verb form itself gets bold+italic+underline.
+    card = make_flash_card("fazer", Tense.IMPERATIVO)
+    neg_tu = card.entries[1]  # tu−
+    assert neg_tu.is_irregular is True
+    assert len(neg_tu.spans) == 2
+    assert neg_tu.spans[0].text == "não "
+    assert neg_tu.spans[0].bold is False
+    assert neg_tu.spans[0].italic is False
+    assert neg_tu.spans[1].bold is True
+    assert neg_tu.spans[1].italic is True
+    assert neg_tu.spans[1].underline is True
+
+
 # ---------------------------------------------------------------------------
 # Single-form tenses
 # ---------------------------------------------------------------------------
@@ -275,3 +290,97 @@ def test_flash_card_participio_single_entry():
     card = make_flash_card("falar", Tense.PARTICIPIO)
     assert len(card.entries) == 1
     assert "".join(s.text for s in card.entries[0].spans) == "falado"
+
+
+# ---------------------------------------------------------------------------
+# Future and conditional — split at infinitive, not stem
+# ---------------------------------------------------------------------------
+
+def test_flash_card_futuro_ar_split_at_infinitive():
+    # "falarei" should split as falar + *ei*, not fal + *arei*
+    card = make_flash_card("falar", Tense.INDICATIVO_FUTURO)
+    eu_entry = card.entries[0]
+    assert eu_entry.is_irregular is False
+    assert len(eu_entry.spans) == 2
+    assert eu_entry.spans[0].text == "falar"
+    assert eu_entry.spans[0].bold is False
+    assert eu_entry.spans[1].text == "ei"
+    assert eu_entry.spans[1].bold is True
+
+
+def test_flash_card_futuro_er_split_at_infinitive():
+    # "comerei" should split as comer + *ei*
+    card = make_flash_card("comer", Tense.INDICATIVO_FUTURO)
+    eu_entry = card.entries[0]
+    assert eu_entry.is_irregular is False
+    assert eu_entry.spans[0].text == "comer"
+    assert eu_entry.spans[1].text == "ei"
+    assert eu_entry.spans[1].bold is True
+
+
+def test_flash_card_futuro_ir_split_at_infinitive():
+    # "partirei" should split as partir + *ei*
+    card = make_flash_card("partir", Tense.INDICATIVO_FUTURO)
+    eu_entry = card.entries[0]
+    assert eu_entry.is_irregular is False
+    assert eu_entry.spans[0].text == "partir"
+    assert eu_entry.spans[1].text == "ei"
+    assert eu_entry.spans[1].bold is True
+
+
+def test_flash_card_futuro_spans_reconstruct_word():
+    # Concatenating spans must still reproduce the full conjugated form
+    card = make_flash_card("falar", Tense.INDICATIVO_FUTURO)
+    expected_words = ["falarei", "falarás", "falará", "falaremos", "falarão"]
+    for entry, word in zip(card.entries, expected_words):
+        assert "".join(s.text for s in entry.spans) == word
+
+
+def test_flash_card_futuro_all_regular_ar_entries():
+    card = make_flash_card("falar", Tense.INDICATIVO_FUTURO)
+    for entry in card.entries:
+        assert entry.is_irregular is False
+        # Every regular entry splits at "falar"
+        assert entry.spans[0].text == "falar"
+        assert entry.spans[1].bold is True
+
+
+def test_flash_card_condicional_ar_split_at_infinitive():
+    # "falaria" should split as falar + *ia*, not fal + *aria*
+    card = make_flash_card("falar", Tense.CONDICIONAL)
+    eu_entry = card.entries[0]
+    assert eu_entry.is_irregular is False
+    assert len(eu_entry.spans) == 2
+    assert eu_entry.spans[0].text == "falar"
+    assert eu_entry.spans[0].bold is False
+    assert eu_entry.spans[1].text == "ia"
+    assert eu_entry.spans[1].bold is True
+
+
+def test_flash_card_condicional_er_split_at_infinitive():
+    # "comeria" should split as comer + *ia*
+    card = make_flash_card("comer", Tense.CONDICIONAL)
+    eu_entry = card.entries[0]
+    assert eu_entry.is_irregular is False
+    assert eu_entry.spans[0].text == "comer"
+    assert eu_entry.spans[1].text == "ia"
+    assert eu_entry.spans[1].bold is True
+
+
+def test_flash_card_condicional_all_regular_ar_entries():
+    card = make_flash_card("falar", Tense.CONDICIONAL)
+    for entry in card.entries:
+        assert entry.is_irregular is False
+        assert entry.spans[0].text == "falar"
+        assert entry.spans[1].bold is True
+
+
+def test_flash_card_futuro_irregular_verb_full_decoration():
+    # fazer future is irregular (farei ≠ fazerei) — full bold+italic+underline span
+    card = make_flash_card("fazer", Tense.INDICATIVO_FUTURO)
+    for entry in card.entries:
+        assert entry.is_irregular is True
+        assert len(entry.spans) == 1
+        assert entry.spans[0].bold is True
+        assert entry.spans[0].italic is True
+        assert entry.spans[0].underline is True

@@ -12,8 +12,16 @@ ANKI_ADDONS_DIR ?= $(HOME)/.local/share/Anki2/addons21
 all: package
 
 vendor:
+	chmod -R +w $(VENDOR_DIR) 2>/dev/null || true
 	rm -rf $(VENDOR_DIR)
-	pip install --target $(VENDOR_DIR) -r requirements.txt
+	pip install \
+		--target $(VENDOR_DIR) \
+		--platform win_amd64 \
+		--python-version 3.9 \
+		--implementation cp \
+		--abi cp39 \
+		--only-binary :all: \
+		-r requirements.txt
 	find $(VENDOR_DIR) -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 	find $(VENDOR_DIR) -type d -name "*.dist-info" -exec rm -rf {} + 2>/dev/null || true
 
@@ -30,4 +38,5 @@ devlink:
 	ln -sfn $(abspath $(SRC_DIR)) $(ANKI_ADDONS_DIR)/$(ADDON_NAME)
 
 clean:
+	chmod -R +w $(VENDOR_DIR) 2>/dev/null || true
 	rm -rf $(BUILD_DIR) $(VENDOR_DIR)

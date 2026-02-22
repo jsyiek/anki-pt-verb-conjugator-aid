@@ -578,29 +578,34 @@ class FlashCard:
 # Flash-card builder
 # ---------------------------------------------------------------------------
 
-def _spans_for_entry(entry: ConjugationEntry, root: str) -> list[CardSpan]:
+def _spans_for_entry(entry: ConjugationEntry, split_prefix: str) -> list[CardSpan]:
     """Return styled spans for one ConjugationEntry.
 
     Irregular → single fully-decorated span (bold + italic + underline).
-    Regular   → root span (plain) + ending span (bold), with an unstyled
+    Regular   → prefix span (plain) + ending span (bold), with an unstyled
                 "não " prefix span prepended when the conjugation starts
                 with the negation particle.
+
+    ``split_prefix`` is where the plain/bold boundary falls — normally the
+    verb stem (root), but the full infinitive for future and conditional tenses
+    (since those endings attach to the infinitive: falar + *ei*, falar + *ia*).
     """
     conj = entry.conjugation
-
-    if entry.is_irregular:
-        return [CardSpan(conj, bold=True, italic=True, underline=True)]
-
     spans: list[CardSpan] = []
 
-    # Negativo imperativo: "não fales" → prefix "não " is not part of root/ending
+    # "não " is never decorated — strip it as a plain prefix before any
+    # irregular/regular styling is applied to the verb form itself.
     if conj.startswith("não "):
         spans.append(CardSpan("não "))
         conj = conj[4:]
 
-    if conj.startswith(root):
-        ending = conj[len(root):]
-        spans.append(CardSpan(root))
+    if entry.is_irregular:
+        spans.append(CardSpan(conj, bold=True, italic=True, underline=True))
+        return spans
+
+    if conj.startswith(split_prefix):
+        ending = conj[len(split_prefix):]
+        spans.append(CardSpan(split_prefix))
         spans.append(CardSpan(ending, bold=True))
     else:
         # Defensive fallback: treat as a single unsplit bold token
@@ -626,10 +631,17 @@ def make_flash_card(verb: str, tense: Tense) -> FlashCard:
     result = conjugate_verb(verb, tense)
     root = result.root
 
+    # Future and conditional endings attach to the full infinitive
+    # (falar+*ei*, falar+*ia*) rather than the bare stem (fal+*arei*).
+    if tense in (Tense.INDICATIVO_FUTURO, Tense.CONDICIONAL):
+        split_prefix = verb
+    else:
+        split_prefix = root
+
     card_entries = [
         CardEntry(
             subject_label=entry.subject_label,
-            spans=_spans_for_entry(entry, root),
+            spans=_spans_for_entry(entry, split_prefix),
             is_irregular=entry.is_irregular,
         )
         for entry in result.entries
